@@ -69,6 +69,13 @@ chmod +x "${RES_DIR}/board_engine"
 cp server.py "${RES_DIR}/server.py"
 cp -R web "${RES_DIR}/web"
 
+if [ -x "./pikafish" ] && [ -f "./pikafish.nnue" ]; then
+    echo "      Bundling Pikafish NNUE engine + network..."
+    cp pikafish "${RES_DIR}/pikafish"
+    chmod +x "${RES_DIR}/pikafish"
+    cp pikafish.nnue "${RES_DIR}/pikafish.nnue"
+fi
+
 # Ad-hoc sign so macOS Apple Silicon launches cleanly without code-signature errors
 codesign --force --deep --sign - "${APP_DIR}"
 

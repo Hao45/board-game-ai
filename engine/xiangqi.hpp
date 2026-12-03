@@ -520,6 +520,18 @@ public:
         return head + action + tail;
     }
 
+    // Public wrapper to translate a UCI PV sequence into Chinese notation
+    std::vector<std::string> translate_uci_pv(const std::vector<std::string>& ucis) {
+        std::vector<uint16_t> mv;
+        mv.reserve(ucis.size());
+        for (const auto& u : ucis) {
+            uint16_t m = uci_to_move(u);
+            if (m == 0) break;
+            mv.push_back(m);
+        }
+        return format_pv_cn(mv);
+    }
+
     int game_status() {
         if (is_insufficient_material()) return 3;
         if (legal_moves().empty()) {
@@ -1167,16 +1179,6 @@ private:
             }
             uint16_t m = moves[i];
 
-            // Delta pruning in non-check qsearch
-            if (!in_chk) {
-                int8_t cap = board_[move_to(m)];
-                int stand_est = evaluate(us);
-                (void)stand_est;
-                if (cap != 0 && ptype(cap) == PT_PAWN && best > alpha + 220) {
-                    // still fine, skip delta pruning to be completely tactically sound
-                }
-            }
-
             int8_t cap = do_move_raw(m);
             if (is_in_check(us)) {
                 undo_move_raw(m, cap);
@@ -1248,9 +1250,9 @@ private:
 
         int static_eval = in_chk ? -INF : evaluate(side_);
 
-        // Reverse futility pruning (static null move) at shallow non-PV nodes
-        if (!is_pv && !in_chk && depth <= 3 && std::abs(beta) < MATE - 200) {
-            int margin = 120 * depth;
+        // Reverse futility pruning (conservative margin for Xiangqi's high piece values)
+        if (!is_pv && !in_chk && depth <= 2 && std::abs(beta) < MATE - 200) {
+            int margin = 260 * depth;
             if (static_eval - margin >= beta) return static_eval - margin;
         }
 
@@ -1414,7 +1416,7 @@ private:
         std::vector<std::string> out;
         std::vector<std::pair<uint16_t, int8_t>> made;
         for (uint16_t m : pv) {
-            if (m == 0) break;
+            if (m == 0 || !is_legal_move(m)) break;
             out.push_back(format_cn_move(m));
             int8_t cap = do_move_raw(m);
             made.push_back({m, cap});

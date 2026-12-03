@@ -26,7 +26,13 @@
 ### 1. 中国象棋
 - 完整规则：飞将（将帅照面）、蹩马腿、塞象眼、相不过河、炮架吃子、困毙判负、子力不足判和、标准中文纵线记谱（如 `炮二平五`）。
 - 引擎算法：迭代加深 PVS + Aspiration Windows + 32MB Zobrist 置换表 + 静态搜索（含应将展开）+ 将军延伸 + 空着裁剪 + LMR + 杀手/反着/历史启发 + 阶段插值评估（空头炮、镇中炮、窝心马、双士象护王、车马机动性、联兵）+ 经典对称开局库。
-- **可选升级至特大/超人级棋力（Pikafish）**：如果你后续自行下载了开源象棋引擎 **Pikafish**，只需把可执行文件 `pikafish`（及其 `pikafish.nnue` 权重）放到本项目根目录，或启动时传入 `--pikafish /路径/pikafish`，服务端会自动接入（同时保留中文记谱与规则校验）。
+- **升级至特大/世界冠军级棋力（Pikafish NNUE）**：运行一键脚本自动拉取官方开源 **Pikafish** 源码与 `pikafish.nnue` 神经网络权重并针对 Apple Silicon 原生多核编译：
+  ```bash
+  ./scripts/install_pikafish.sh
+  ./build_app.sh
+  ditto "dist/弈策AI棋盘.app" "/Applications/弈策AI棋盘.app"
+  ```
+  服务端会自动以多线程 + 128MB Hash 驱动 Pikafish NNUE，同时保留完整中文纵线记谱与主变翻译。
 
 ### 2. 五子棋（15×15）
 - 规则切换：**无禁手**（默认） / **黑棋禁手（连珠：三三、四四、长连禁手，五连优先）**。

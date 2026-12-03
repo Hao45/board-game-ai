@@ -88,15 +88,27 @@ class ExternalUCIEngine:
     def __init__(self, binary_path: str):
         self.binary_path = binary_path
         self.name = os.path.basename(binary_path)
+        self.engine_dir = os.path.dirname(os.path.abspath(binary_path))
+        self.nnue_path = self._find_nnue()
+        self.threads = max(2, min(6, (os.cpu_count() or 4) - 2))
+        self.hash_mb = 128
         self.lock = threading.Lock()
         self.proc = None
         self.ready = False
         self._init_engine()
 
+    def _find_nnue(self) -> str:
+        for base in (self.engine_dir, ROOT):
+            cand = os.path.join(base, "pikafish.nnue")
+            if os.path.isfile(cand):
+                return cand
+        return ""
+
     def _init_engine(self):
         try:
             self.proc = subprocess.Popen(
                 [self.binary_path],
+                cwd=self.engine_dir,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -105,7 +117,8 @@ class ExternalUCIEngine:
             )
             self.proc.stdin.write("uci\n")
             self.proc.stdin.flush()
-            deadline = time.monotonic() + 3.0
+            deadline = time.monotonic() + 8.0
+            configured = False
             while time.monotonic() < deadline:
                 line = self.proc.stdout.readline()
                 if not line:
@@ -113,7 +126,12 @@ class ExternalUCIEngine:
                 s = line.strip()
                 if s.startswith("id name "):
                     self.name = s[8:].strip()
-                if s == "uciok":
+                if s == "uciok" and not configured:
+                    configured = True
+                    self.proc.stdin.write(f"setoption name Threads value {self.threads}\n")
+                    self.proc.stdin.write(f"setoption name Hash value {self.hash_mb}\n")
+                    if self.nnue_path:
+                        self.proc.stdin.write(f"setoption name EvalFile value {self.nnue_path}\n")
                     self.proc.stdin.write("isready\n")
                     self.proc.stdin.flush()
                 if s == "readyok":
@@ -128,13 +146,31 @@ class ExternalUCIEngine:
                     pass
                 self.proc = None
 
+    def new_game(self):
+        with self.lock:
+            if not self.ready or self.proc is None or self.proc.poll() is not None:
+                return
+            try:
+                self.proc.stdin.write("ucinewgame\nisready\n")
+                self.proc.stdin.flush()
+                while True:
+                    line = self.proc.stdout.readline()
+                    if not line or line.strip() == "readyok":
+                        break
+            except Exception:
+                pass
+
     def search(self, fen: str, moves: list, time_ms: int) -> dict:
         with self.lock:
             if not self.ready or self.proc is None or self.proc.poll() is not None:
+                self._init_engine()
+            if not self.ready or self.proc is None:
                 raise RuntimeError("External UCI engine unavailable")
             t0 = time.monotonic()
             if moves:
                 pos_cmd = "position startpos moves " + " ".join(moves)
+            elif fen == "START":
+                pos_cmd = "position startpos"
             else:
                 pos_cmd = f"position fen {fen}"
             self.proc.stdin.write(pos_cmd + "\n")
@@ -143,6 +179,7 @@ class ExternalUCIEngine:
 
             best_uci = "0000"
             depth = 0
+            seldepth = 0
             nodes = 0
             score = 0
             pv = []
@@ -153,13 +190,18 @@ class ExternalUCIEngine:
                 if not line:
                     raise RuntimeError("External UCI engine terminated")
                 s = line.strip()
-                if s.startswith("info "):
+                if s.startswith("info ") and not s.startswith("info string "):
                     toks = s.split()
+                    is_bound = ("lowerbound" in toks) or ("upperbound" in toks)
+                    line_pv = []
                     i = 1
                     while i < len(toks):
                         tk = toks[i]
                         if tk == "depth" and i + 1 < len(toks):
                             depth = int(toks[i + 1])
+                            i += 2
+                        elif tk == "seldepth" and i + 1 < len(toks):
+                            seldepth = int(toks[i + 1])
                             i += 2
                         elif tk == "nodes" and i + 1 < len(toks):
                             nodes = int(toks[i + 1])
@@ -168,31 +210,38 @@ class ExternalUCIEngine:
                             kind, val = toks[i + 1], int(toks[i + 2])
                             if kind == "cp":
                                 score = val
+                                tag = "external"
                             elif kind == "mate":
                                 score = (30000 - abs(val)) if val > 0 else (-30000 + abs(val))
                                 tag = "mate" if val > 0 else "mated"
                             i += 3
                         elif tk == "pv":
-                            pv = toks[i + 1 : i + 9]
+                            line_pv = toks[i + 1 : i + 9]
                             break
                         else:
                             i += 1
+                    if line_pv:
+                        if not is_bound or not pv or line_pv[0] != pv[0] or len(line_pv) > len(pv):
+                            pv = line_pv
                 elif s.startswith("bestmove "):
                     parts = s.split()
                     if len(parts) >= 2:
                         best_uci = parts[1]
                     break
+            if best_uci != "0000" and (not pv or pv[0] != best_uci):
+                pv = [best_uci]
 
             elapsed_ms = int((time.monotonic() - t0) * 1000)
             return {
                 "uci": best_uci,
                 "score": score,
                 "depth": depth,
+                "seldepth": seldepth,
                 "nodes": nodes,
                 "elapsed_ms": elapsed_ms,
                 "pv": pv,
                 "tag": tag,
-                "engine": self.name,
+                "engine": f"{self.name} ({self.threads}线程 NNUE)" if self.nnue_path else self.name,
             }
 
     def close(self):
@@ -290,6 +339,8 @@ def make_handler(native: NativeEngine, ext_xq, ck_meta: dict):
                     if game not in ("all", "xiangqi", "gomoku", "checkers"):
                         game = "all"
                     res = native.command(f"CLEAR_TT {game}")
+                    if ext_xq is not None and game in ("all", "xiangqi"):
+                        ext_xq.new_game()
                     self._send_json(res)
                     return
 
@@ -312,14 +363,28 @@ def make_handler(native: NativeEngine, ext_xq, ck_meta: dict):
 
                     if use_ext:
                         try:
+                            leg = native.command(f"XQ_LEGAL {fen}")
+                            if leg.get("status", 0) != 0 or not leg.get("moves"):
+                                self._send_json({
+                                    "ok": True, "uci": "0000", "from": None, "to": None,
+                                    "cn": "", "score": 0, "depth": 0, "nodes": 0,
+                                    "elapsed_ms": 0, "tag": "gameover",
+                                    "pv": [], "pv_cn": [], "status": leg.get("status", 0),
+                                })
+                                return
                             er = ext_xq.search(fen, clean_moves, time_ms)
                             frm, to = uci_to_rc(er["uci"])
                             cn_resp = native.command(f"XQ_CN {er['uci']} {fen}")
+                            pv_list = er.get("pv") or ([er["uci"]] if er["uci"] != "0000" else [])
+                            pv_cn = []
+                            if pv_list:
+                                pv_resp = native.command(f"XQ_PV_CN {','.join(pv_list[:8])} {fen}")
+                                pv_cn = pv_resp.get("pv_cn") or pv_list
                             er["ok"] = True
                             er["from"] = frm
                             er["to"] = to
                             er["cn"] = cn_resp.get("cn", er["uci"])
-                            er["pv_cn"] = er["pv"]
+                            er["pv_cn"] = pv_cn
                             er["status"] = 0
                             self._send_json(er)
                             return

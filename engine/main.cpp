@@ -96,6 +96,24 @@ int main() {
             uint16_t m = xiangqi::uci_to_move(uci);
             std::cout << "{\"ok\":true,\"cn\":\"" << json_escape(xq.format_cn_move(m)) << "\"}\n"
                       << std::flush;
+        } else if (cmd == "XQ_PV_CN") {
+            std::string pv_csv;
+            iss >> pv_csv;
+            std::string fen = rest_trimmed(iss);
+            if (fen.empty() || fen == "START") fen = xiangqi::Engine::START_FEN;
+            if (!xq.load_fen(fen)) {
+                std::cout << "{\"ok\":false,\"error\":\"invalid fen\"}\n" << std::flush;
+                continue;
+            }
+            auto cns = xq.translate_uci_pv(split_csv(pv_csv));
+            std::ostringstream out;
+            out << "{\"ok\":true,\"pv_cn\":[";
+            for (size_t i = 0; i < cns.size(); ++i) {
+                if (i) out << ",";
+                out << "\"" << json_escape(cns[i]) << "\"";
+            }
+            out << "]}\n";
+            std::cout << out.str() << std::flush;
         } else if (cmd == "XQ_SEARCH") {
             int time_ms = 2000;
             std::string moves_csv;

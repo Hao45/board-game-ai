@@ -4,9 +4,10 @@ dist/
 *.o
 *.out
 
-# Optional external engine binaries & weights
+# Optional external engine binaries, build dirs & weights
 pikafish
 *.nnue
+.pikafish_src/
 
 # Python cache
 __pycache__/

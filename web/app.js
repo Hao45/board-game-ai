@@ -25,7 +25,7 @@
     mate: ["已算清绝杀", "win"],
     mated: ["面临绝杀", "warn"],
     "only-move": ["唯一合法步", "warn"],
-    external: ["外部引擎", "win"],
+    external: ["Pikafish NNUE", "win"],
     search: ["深度搜索", "search"],
     gameover: ["对局结束", ""],
   };
@@ -557,6 +557,7 @@
           sideScore: res.score,
           movingSide,
           depth: res.depth,
+          seldepth: res.seldepth || 0,
           nodes: res.nodes,
           elapsedMs: res.elapsed_ms,
           pvText: (res.pv_cn && res.pv_cn.length ? res.pv_cn : res.pv || []).join("  "),
@@ -594,6 +595,7 @@
           sideScore: res.score,
           movingSide,
           depth: res.depth,
+          seldepth: res.seldepth || 0,
           nodes: res.nodes,
           elapsedMs: res.elapsed_ms,
           pvText: (res.pv_coords || []).join(" → "),
@@ -647,6 +649,7 @@
           sideScore: res.score,
           movingSide,
           depth: res.depth,
+          seldepth: res.seldepth || 0,
           nodes: res.nodes,
           elapsedMs: res.elapsed_ms,
           pvText: (res.pv || []).map((p) => p.text).join("  |  "),
@@ -904,7 +907,10 @@
       elEvalFill.style.width = pct.toFixed(1) + "%";
       elEvalScore.textContent = scoreTxt;
 
-      elStatDepth.textContent = `${rec.depth} 层`;
+      elStatDepth.textContent =
+        rec.seldepth && rec.seldepth > rec.depth
+          ? `${rec.depth} / ${rec.seldepth} 层`
+          : `${rec.depth} 层`;
       elStatNodes.textContent = formatNodes(rec.nodes);
       const ms = Math.max(1, rec.elapsedMs);
       const nps = rec.nodes > 5 ? Math.round((rec.nodes * 1000) / ms) : 0;
