@@ -1,0 +1,17 @@
+# Compiled native binary (auto-built by build.sh / start.command)
+board_engine
+*.o
+*.out
+
+# Optional external engine binaries & weights
+pikafish
+*.nnue
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# macOS metadata
+.DS_Store
+.AppleDouble
+.LSOverride

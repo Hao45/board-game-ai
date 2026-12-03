@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>弈策 · 三合一棋类 AI 对弈与复盘</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">弈</div>
+        <div>
+          <div class="brand-title">弈策 · 棋类 AI 工作室</div>
+          <div class="brand-sub" id="engineStatus">正在连接本地 C++17 引擎...</div>
+        </div>
+      </div>
+
+      <nav class="game-tabs" role="tablist" aria-label="选择棋类">
+        <button class="tab-btn active" data-game="xiangqi" role="tab" aria-selected="true">
+          <span class="tab-icon">帥</span>
+          <span>中国象棋</span>
+        </button>
+        <button class="tab-btn" data-game="gomoku" role="tab" aria-selected="false">
+          <span class="tab-icon">●</span>
+          <span>五子棋</span>
+        </button>
+        <button class="tab-btn" data-game="checkers" role="tab" aria-selected="false">
+          <span class="tab-icon">★</span>
+          <span>中国跳棋</span>
+        </button>
+      </nav>
+
+      <div class="top-utils">
+        <button class="icon-btn" id="btnSound" title="落子音效开关">🔊 音效开</button>
+        <button class="icon-btn" id="btnCoords" title="显示/隐藏坐标"># 坐标开</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="workspace">
+      <!-- Board Column -->
+      <section class="board-stage">
+        <div class="turn-strip">
+          <div class="turn-pill" id="turnBadge">
+            <span class="turn-dot red" id="turnDot"></span>
+            <span id="turnText">红方走棋</span>
+          </div>
+          <div class="status-hint" id="boardHint">点击棋子选择，再点击目标位置落子</div>
+          <div class="thinking-badge hidden" id="thinkingBadge">
+            <span class="spinner"></span>
+            <span id="thinkingLabel">AI 深度推演中...</span>
+          </div>
+        </div>
+
+        <div class="canvas-frame" id="canvasFrame">
+          <canvas id="boardCanvas"></canvas>
+        </div>
+      </section>
+
+      <!-- Control & Analysis Column -->
+      <aside class="side-panel">
+        <!-- Hero Recommendation Card -->
+        <div class="card hero-card">
+          <div class="card-head">
+            <span class="card-label">AI 推荐最佳着法</span>
+            <span class="tag-pill" id="recTag">待计算</span>
+          </div>
+          <div class="rec-move" id="recMove">—</div>
+          <div class="rec-sub" id="recSub">等待落子或点击下方「计算最佳步」</div>
+
+          <!-- Evaluation Bar -->
+          <div class="eval-wrap">
+            <div class="eval-labels">
+              <span id="evalLeftLabel">红方</span>
+              <strong id="evalScoreText">均势 (0.00)</strong>
+              <span id="evalRightLabel">黑方</span>
+            </div>
+            <div class="eval-bar">
+              <div class="eval-fill" id="evalFill" style="width: 50%"></div>
+              <div class="eval-mid"></div>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-item">
+              <span class="stat-k">搜索深度</span>
+              <span class="stat-v" id="statDepth">—</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-k">计算节点</span>
+              <span class="stat-v" id="statNodes">—</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-k">速度 / 耗时</span>
+              <span class="stat-v" id="statSpeed">—</span>
+            </div>
+          </div>
+
+          <div class="pv-box">
+            <span class="pv-label">主变预测</span>
+            <div class="pv-seq" id="pvSeq">暂无</div>
+          </div>
+        </div>
+
+        <!-- Primary Actions -->
+        <div class="action-grid">
+          <button class="btn primary span-2" id="btnThink">
+            <span>⚡ 计算并走最佳步</span>
+            <kbd>Space</kbd>
+          </button>
+          <button class="btn" id="btnUndo1">↩ 悔棋 1 步 <kbd>Z</kbd></button>
+          <button class="btn" id="btnUndo2">⏪ 悔棋 1 回合</button>
+          <button class="btn" id="btnFlip">⇅ 翻转棋盘 <kbd>F</kbd></button>
+          <button class="btn danger" id="btnReset">↺ 重新开局 <kbd>R</kbd></button>
+        </div>
+
+        <!-- Settings Card -->
+        <div class="card settings-card">
+          <div class="setting-row">
+            <label>交互模式</label>
+            <div class="seg-group" id="modeGroup">
+              <button class="seg-btn active" data-mode="vs-ai">自动应手</button>
+              <button class="seg-btn" data-mode="analysis">仅提示不落子</button>
+            </div>
+          </div>
+
+          <div class="setting-row" id="sideRow">
+            <label>谁先走</label>
+            <div class="seg-group" id="sideGroup">
+              <button class="seg-btn active" data-side="human" id="btnSideHuman">我先手</button>
+              <button class="seg-btn" data-side="ai" id="btnSideAi">AI 先手</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <label>AI 思考时长</label>
+            <div class="seg-group time-group" id="timeGroup">
+              <button class="seg-btn" data-ms="1000">1s</button>
+              <button class="seg-btn" data-ms="2000">2s</button>
+              <button class="seg-btn active" data-ms="3000">3s</button>
+              <button class="seg-btn" data-ms="5000">5s</button>
+              <button class="seg-btn" data-ms="8000">8s</button>
+            </div>
+          </div>
+
+          <!-- Game-specific rule row -->
+          <div class="setting-row hidden" id="ruleGomokuRow">
+            <label>五子棋规则</label>
+            <div class="seg-group" id="gomokuRuleGroup">
+              <button class="seg-btn active" data-renju="0">无禁手</button>
+              <button class="seg-btn" data-renju="1">黑棋禁手 (连珠)</button>
+            </div>
+          </div>
+
+          <div class="setting-row hidden" id="ruleCheckersRow">
+            <label>跳棋跳跃规则</label>
+            <div class="seg-group" id="checkersRuleGroup">
+              <button class="seg-btn active" data-lj="0">经典邻格跳</button>
+              <button class="seg-btn" data-lj="1">对称长跳 (QQ)</button>
+            </div>
+          </div>
+
+          <div class="setting-row" id="ruleXiangqiRow">
+            <label>象棋引擎</label>
+            <div class="engine-badge" id="xqEngineBadge">内置 C++17 (深度优先)</div>
+          </div>
+        </div>
+
+        <!-- Move Log Card -->
+        <div class="card log-card">
+          <div class="card-head">
+            <span class="card-label">着法记录</span>
+            <span class="move-count" id="moveCount">0 步</span>
+          </div>
+          <div class="move-list" id="moveList">
+            <div class="empty-log">尚无着法记录</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer-note">
+      本地人机对弈与复盘分析工具 · 建议用于练习、赛后复盘或双方知情的友好对局 · 快捷键：<code>Space</code> 计算 · <code>Z</code> 悔棋 · <code>F</code> 翻转 · <code>R</code> 重开
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
