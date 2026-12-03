@@ -1,5 +1,6 @@
-# Compiled native binary (auto-built by build.sh / start.command)
+# Compiled native binary & macOS app bundle (auto-built by build.sh / build_app.sh)
 board_engine
+dist/
 *.o
 *.out
 

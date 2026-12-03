@@ -400,8 +400,10 @@ def find_port(preferred: int) -> int:
 
 def main():
     parser = argparse.ArgumentParser(description="三合一棋类 AI 对弈与复盘服务")
-    parser.add_argument("--port", type=int, default=8765, help="监听端口 (默认 8765)")
+    parser.add_argument("--port", type=int, default=8765, help="监听端口 (默认 8765，传 0 自动分配)")
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    parser.add_argument("--ready-line", action="store_true", help="启动后输出 READY <url> 供桌面外壳读取")
+    parser.add_argument("--parent-pid", type=int, default=0, help="父进程退出时自动关闭服务")
     parser.add_argument("--pikafish", type=str, default="", help="可选外部 Pikafish/UCI 象棋引擎路径")
     args = parser.parse_args()
 
@@ -409,11 +411,14 @@ def main():
     ck_meta = native.command("CK_META")
     ext_xq = detect_external_xiangqi(args.pikafish)
 
-    port = find_port(args.port)
+    port = 0 if args.port == 0 else find_port(args.port)
     handler = make_handler(native, ext_xq, ck_meta)
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}"
+
+    if args.ready_line:
+        print(f"READY {url}", flush=True)
 
     print("==========================================")
     print(f"  三合一棋类 AI 对弈与复盘工具已启动")
@@ -425,6 +430,20 @@ def main():
         print("  象棋增强: 未检测到 Pikafish（使用内置高速引擎）")
     print("  按 Ctrl+C 停止服务")
     print("==========================================", flush=True)
+
+    if args.parent_pid > 0:
+        def watch_parent():
+            while True:
+                time.sleep(1.2)
+                try:
+                    os.kill(args.parent_pid, 0)
+                except OSError:
+                    server.shutdown()
+                    return
+                if os.getppid() == 1:
+                    server.shutdown()
+                    return
+        threading.Thread(target=watch_parent, daemon=True).start()
 
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
